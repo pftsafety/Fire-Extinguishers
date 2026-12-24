@@ -2389,7 +2389,7 @@ try {
 const API_URL = 'https://script.google.com/macros/s/AKfycbwrgECmoacU8EmKv4WWY9t4umOL3RBXy5B9TR0yvLybTLb5aibICA9nWAma4mxe9KHu/exec';
 
 // Must match BACKEND_VERSION in Code.gs. A mismatch means the deployed backend is out of date.
-const EXPECTED_BACKEND = 'v2026.10.50';
+const EXPECTED_BACKEND = 'v2026.10.52';
 
 let CONFIG = {
   apiUrl: API_URL,
@@ -3797,7 +3797,7 @@ function printVacantList() {
 }
 
 // ─── TAKE FOR REFILL ───
-const TAKE_BLOCKED = ['pending', 'in-store', 'condemned'];
+const TAKE_BLOCKED = ['pending', 'condemned'];
 const TAKEN_AT_LOCATION = 'Safety Dept';   // where units taken for refilling are kept
 let takenSelected = new Set();
 
@@ -3823,9 +3823,10 @@ async function takeSelectedForRefill() {
   eligible.forEach(no => {
     const e = DATA.extinguishers.find(x => x.ExtNo === no);
     if (!e) return;
+    const fromStore = e.Status === 'in-store';
     e.Status = 'taken';
     e.CurrentLocation = TAKEN_AT_LOCATION;
-    if (!e.OriginalLocation) e.OriginalLocation = e.Location;
+    e.OriginalLocation = fromStore ? 'Storeroom' : (e.OriginalLocation || e.Location || 'Storeroom');
   });
   selectedExtNos.clear();
   updateSelectionToolbar();
@@ -3890,8 +3891,15 @@ async function returnTakenSelected() {
   picked.forEach(no => {
     const e = DATA.extinguishers.find(x => x.ExtNo === no);
     if (!e) return;
+    if (e.OriginalLocation === 'Storeroom') { e.CurrentLocation = 'Storeroom'; e.Status = 'in-store'; e.OriginalLocation = ''; return; }
     e.CurrentLocation = e.Location;
     e.Status = statusFromDue(e.NextRefillDue);
+  });
+  // substitutes standing in for these units go back to the storeroom
+  DATA.extinguishers.forEach(x => {
+    if (picked.some(no => normExt(no) === normExt(x.SubstituteFor))) {
+      x.SubstituteFor = ''; x.CurrentLocation = 'Storeroom'; x.Location = 'Storeroom'; x.Status = 'in-store';
+    }
   });
   takenSelected.clear();
   renderTakenPage(); renderMasterTable(); renderDashboard(); renderLocationMap();
@@ -4209,13 +4217,25 @@ function openTimelineMonth(i) {
   openModal('modal-timeline');
 }
 
+// Take a storeroom unit for refilling from its card
+async function takeFromStore(extNo) {
+  selectedExtNos.clear();
+  selectedExtNos.add(extNo);
+  await takeSelectedForRefill();
+  renderStoreroomPage();
+}
+
 // ─── END OF SERVICE LIFE (from manufacture year) ───
 const SERVICE_LIFE_YEARS = 15;   // steel cylinders — change to match your inspection policy
+// Service life in years by type: ABC, DCP and FOAM 10 years; CO2 and others 15 years
+function serviceLifeFor(type) {
+  return /^(ABC|DCP|FOAM)/i.test(String(type || '').trim()) ? 10 : 15;
+}
 function eolInfo(e) {
   if (e.Status === 'condemned') return null;
   const y = parseInt(String(e.MfgDate || '').substring(0, 4), 10);
   if (!y || y < 1950) return null;
-  const eol = y + SERVICE_LIFE_YEARS;
+  const eol = y + serviceLifeFor(e.Type);
   const now = new Date().getFullYear();
   if (now > eol)       return { state: 'past', year: eol };
   if (now === eol)     return { state: 'due',  year: eol };
@@ -4362,7 +4382,7 @@ function renderAlerts() {
     const loc = (e.CurrentLocation || e.Location || '') + ' — manufactured ' + String(e.MfgDate).substring(0, 4) +
                 ', end of life ' + info.year;
     if (info.state === 'past')
-      alerts.push({ key, cls:'alert-red', icon:'🧪', text:`<strong>${e.ExtNo}</strong> is past its ${SERVICE_LIFE_YEARS}-year service life`, sub: loc });
+      alerts.push({ key, cls:'alert-red', icon:'🧪', text:`<strong>${e.ExtNo}</strong> is past its ${serviceLifeFor(e.Type)}-year service life`, sub: loc });
     else if (info.state === 'due')
       alerts.push({ key, cls:'alert-red', icon:'🧪', text:`<strong>${e.ExtNo}</strong> reaches end of service life this year`, sub: loc });
     else
@@ -6328,8 +6348,7 @@ async function confirmDeploy() {
 
   // Clear substitute at that location if it was subbing for this unit
   const subIdx = DATA.extinguishers.findIndex(e =>
-    e.SubstituteFor === deployingExtNo &&
-    (e.CurrentLocation === location || e.Location === location)
+    normExt(e.SubstituteFor) === normExt(deployingExtNo) && e.ExtNo !== deployingExtNo
   );
   if (subIdx !== -1) {
     // Move substitute back to storeroom / available
@@ -7328,6 +7347,7 @@ function renderStoreroomPage() {
             onclick="openDeployModal('${e.ExtNo}')">
             📍 Deploy
           </button>
+          <button class="btn btn-ghost btn-sm" style="flex:1; justify-content:center;" onclick="takeFromStore('${e.ExtNo}')">🔄 Take for refilling</button>
           ${isSub ? `<button class="btn btn-ghost btn-sm" onclick="openRemoveSubModal('${e.ExtNo}')"
             style="color:var(--red); border-color:var(--red-bd);">✕ Sub</button>` : ''}
         </div>
