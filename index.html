@@ -1006,6 +1006,13 @@
   .hydro-fail-row td { background: #FEF2F2 !important; }
   .hydro-fail-row td:first-child { box-shadow: inset 4px 0 0 #DC2626; }
   .hydro-group-row td { background: var(--surface2) !important; cursor: pointer; border-top: 2px solid var(--border); }
+  .btn-respond { transition: transform .12s ease, opacity .2s ease, box-shadow .2s ease; }
+  .btn-respond:active { transform: scale(.93); }
+  .btn-respond.is-busy { opacity: .8; pointer-events: none; }
+  .btn-respond.is-busy::after { content: ''; display: inline-block; width: 10px; height: 10px; margin-left: 6px;
+    border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; vertical-align: middle;
+    animation: btn-spin .7s linear infinite; }
+  @keyframes btn-spin { to { transform: rotate(360deg); } }
 </style>
 </head>
 <body>
@@ -4218,11 +4225,16 @@ function openTimelineMonth(i) {
 }
 
 // Take a storeroom unit for refilling from its card
-async function takeFromStore(extNo) {
-  selectedExtNos.clear();
-  selectedExtNos.add(extNo);
-  await takeSelectedForRefill();
-  renderStoreroomPage();
+async function takeFromStore(btn, extNo) {
+  if (btn) btn.classList.add('is-busy');
+  try {
+    selectedExtNos.clear();
+    selectedExtNos.add(extNo);
+    await takeSelectedForRefill();
+  } finally {
+    if (btn) btn.classList.remove('is-busy');
+    renderStoreroomPage();
+  }
 }
 
 // ─── END OF SERVICE LIFE (from manufacture year) ───
@@ -7343,11 +7355,11 @@ function renderStoreroomPage() {
           ${isSub ? `<div>↔️ <strong>Substitute for:</strong> ${e.SubstituteFor}</div>` : ''}
         </div>
         <div class="store-card-actions">
-          <button class="btn btn-primary btn-sm" style="flex:1; justify-content:center; padding:4px 8px; font-size:11px; line-height:1.2;"
+          <button class="btn btn-primary btn-sm btn-respond" style="flex:1; justify-content:center; padding:4px 8px; font-size:11px; line-height:1.2;"
             onclick="openDeployModal('${e.ExtNo}')">
             📍 Deploy
           </button>
-          <button class="btn btn-ghost btn-sm" style="flex:1; justify-content:center; padding:4px 8px; font-size:11px; line-height:1.2;" onclick="takeFromStore('${e.ExtNo}')">🔄 Take for refilling</button>
+          <button class="btn btn-ghost btn-sm btn-respond" style="flex:1; justify-content:center; padding:4px 8px; font-size:11px; line-height:1.2;" onclick="takeFromStore(this, '${e.ExtNo}')">🔄 Take for refilling</button>
           ${isSub ? `<button class="btn btn-ghost btn-sm" onclick="openRemoveSubModal('${e.ExtNo}')"
             style="color:var(--red); border-color:var(--red-bd);">✕ Sub</button>` : ''}
         </div>
