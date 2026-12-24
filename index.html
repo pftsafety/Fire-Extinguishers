@@ -1013,6 +1013,40 @@
     border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; vertical-align: middle;
     animation: btn-spin .7s linear infinite; }
   @keyframes btn-spin { to { transform: rotate(360deg); } }
+
+  /* ── Visual refresh ── */
+  /* 1. Status colours: clearer dots */
+  .dot-ok { background: #16a34a !important; box-shadow: 0 0 0 3px rgba(22,163,74,.15); }
+  .dot-due { background: #d97706 !important; box-shadow: 0 0 0 3px rgba(217,119,6,.15); }
+  .dot-overdue, .dot-red { background: #dc2626 !important; box-shadow: 0 0 0 3px rgba(220,38,38,.15); }
+  .dot-pending, .dot-blue { background: #2563eb !important; box-shadow: 0 0 0 3px rgba(37,99,235,.15); }
+  /* 2. Denser Master List rows */
+  [id="page-masterlist"] tbody td { padding-top: 8px !important; padding-bottom: 8px !important; line-height: 1.3; }
+  /* 3. Hydrostatic groups: outcome bar on the left */
+  .hydro-group-row.grp-pass td { box-shadow: inset 4px 0 0 #16a34a; }
+  .hydro-group-row.grp-fail td { box-shadow: inset 4px 0 0 #dc2626; }
+  /* 4. Storeroom cards: lift on hover, status chip in the corner */
+  .store-card { position: relative; transition: transform .2s ease, box-shadow .2s ease; }
+  .store-card:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(15,23,42,.12); }
+  .store-chip { position: absolute; top: 10px; right: 10px; font-size: 10px; font-weight: 700; letter-spacing: .03em;
+    padding: 2px 8px; border-radius: 10px; background: #e0e7ff; color: #3730a3; }
+  /* 5. Location Map: patterns as well as colour */
+  .loc-vacant { border-style: dashed !important; }
+  .loc-substitute { border-style: dotted !important; }
+  /* 6. Dashboard activity icons sit on a steady baseline */
+  .skel-row td { padding: 12px !important; }
+  /* 7. Row flash after a successful deploy or take */
+  @keyframes row-flash { 0% { background: #dcfce7; } 100% { background: transparent; } }
+  tr.row-flash td { animation: row-flash 1.6s ease; }
+  /* 8. Skeleton loading lines */
+  .skel { height: 12px; width: 60%; margin: 8px auto; border-radius: 6px;
+    background: linear-gradient(90deg, #eef2f7 25%, #e2e8f0 50%, #eef2f7 75%); background-size: 200% 100%;
+    animation: skel 1.2s ease-in-out infinite; }
+  .skel.w75 { width: 75%; } .skel.w50 { width: 50%; }
+  @keyframes skel { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+  /* 9. Contrast and focus */
+  :root { --grey: #4b5563; --muted: #6b7280; }
+  :focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; border-radius: 4px; }
 </style>
 </head>
 <body>
@@ -1165,7 +1199,7 @@
               </tr>
             </thead>
             <tbody id="recent-body">
-              <tr><td colspan="6"><div class="empty-state"><div class="empty-icon">🧯</div><div class="empty-text">Connecting to load data</div></div></td></tr>
+              <tr><td colspan="6"><div class="empty-state"><div class="empty-icon">🧯</div><div class="empty-text"><div class="skel w75"></div><div class="skel w50"></div></div></div></td></tr>
             </tbody>
           </table>
         </div>
@@ -3835,6 +3869,7 @@ async function takeSelectedForRefill() {
     e.CurrentLocation = TAKEN_AT_LOCATION;
     e.OriginalLocation = fromStore ? 'Storeroom' : (e.OriginalLocation || e.Location || 'Storeroom');
   });
+  setTimeout(() => flashRow(picked[0]), 80);
   selectedExtNos.clear();
   updateSelectionToolbar();
   renderMasterTable(); renderDashboard(); renderLocationMap(); renderTakenPage();
@@ -4155,6 +4190,12 @@ function populateSubForOptions(selfNo, selected) {
 }
 
 // ─── LATEST UPDATES (dashboard) ───
+const ACTIVITY_ICONS = {
+  ADD_EXT: '🆕', DEPLOY: '📍', SUB_PLACED: '⇄', SUB_REMOVED: '↩️', TAKE_FOR_REFILL: '🔄',
+  RETURN_FROM_REFILL: '↩️', CREATE_REFILL: '📤', PASS_SENT: '🚚', RECEIVE_BULK: '📥', RECEIVE_REFILL: '📥',
+  ADD_HYDRO: '🧪', HYDRO_DELETE: '🗑️', HYDRO_CERT_UPLOAD: '📎', CONDEMN: '⛔', EOL_REPLACED: '🔁',
+  FE_ASSIGNED: '🔢', INSPECT: '✅', ISSUE_RECTIFIED: '🛠️', SERVICE_ADD: '🧰', DELETE_EXT: '🗑️'
+};
 const ACTIVITY_LABELS = {
   ADD_EXT: 'New extinguisher added', DEPLOY: 'Deployed to location',
   SUB_PLACED: 'Placed as substitute', SUB_REMOVED: 'Substitute removed',
@@ -4188,7 +4229,7 @@ function renderActivity() {
       <td><span class="ext-num">${a.ExtNo || '—'}</span></td>
       <td style="font-size:12px;">${u ? (u.CurrentLocation || u.Location || '—') : '—'}</td>
       <td>${u ? typeTag(u.Type) : '—'}</td>
-      <td><div style="font-size:12px; font-weight:600;">${ACTIVITY_LABELS[a.Action]}</div>
+      <td><div style="font-size:12px; font-weight:600;">${ACTIVITY_ICONS[a.Action] || ''} ${ACTIVITY_LABELS[a.Action]}</div>
         ${a.Details ? `<div style="font-size:11px; color:var(--grey);">${a.Details}</div>` : ''}</td>
       <td style="font-size:12px;">${when}</td>
       <td>${u ? statusBadge(u.Status) : '—'}</td>
@@ -4235,6 +4276,17 @@ async function takeFromStore(btn, extNo) {
     if (btn) btn.classList.remove('is-busy');
     renderStoreroomPage();
   }
+}
+
+// Briefly highlights a unit's row in the Master List after a change
+function flashRow(no) {
+  if (!no) return;
+  const tr = document.getElementById('row-' + no);
+  if (!tr) return;
+  tr.classList.remove('row-flash');
+  void tr.offsetWidth;
+  tr.classList.add('row-flash');
+  setTimeout(() => tr.classList.remove('row-flash'), 1800);
 }
 
 // ─── END OF SERVICE LIFE (from manufacture year) ───
@@ -5258,7 +5310,7 @@ function renderHydroTable(data) {
     const enc = encodeURIComponent(g.key);
     const file = (g.items.find(h => h.CertFile) || {}).CertFile || '';
     const open = hydroOpen.has(g.key);
-    const head = `<tr class="hydro-group-row" onclick="toggleHydroCert(decodeURIComponent('${enc}'))">
+    const head = `<tr class="hydro-group-row ${fail ? 'grp-fail' : (pass === g.items.length ? 'grp-pass' : '')}" onclick="toggleHydroCert(decodeURIComponent('${enc}'))">
       <td colspan="8" style="padding:10px 12px;">
         <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
           <span style="font-size:12px;">${open ? '▾' : '▸'}</span>
@@ -6389,6 +6441,7 @@ async function confirmDeploy() {
   });
 
   closeModal('modal-deploy');
+  setTimeout(() => flashRow(deployingExtNo), 80);
   renderMasterTable();
   renderRefills();
   renderDashboard();
@@ -7354,6 +7407,7 @@ function renderStoreroomPage() {
           <div>⏰ <strong>Next Due:</strong> ${nextDue}</div>
           ${isSub ? `<div>↔️ <strong>Substitute for:</strong> ${e.SubstituteFor}</div>` : ''}
         </div>
+        <span class="store-chip">In storeroom</span>
         <div class="store-card-actions">
           <button class="btn btn-primary btn-sm btn-respond" style="flex:1; justify-content:center; padding:4px 8px; font-size:11px; line-height:1.2;"
             onclick="openDeployModal('${e.ExtNo}')">
